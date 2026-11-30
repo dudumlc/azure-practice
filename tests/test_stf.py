@@ -11,6 +11,7 @@ from datetime import datetime
 RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(RAIZ, "api"))
 sys.path.insert(0, os.path.join(RAIZ, "ingestao"))
+import ajustar_secao_stf as aj  # noqa: E402
 import importar_informativos_stf as imp  # noqa: E402
 import registro_stf as r  # noqa: E402
 from embeddings import texto_do_julgado  # noqa: E402
@@ -52,7 +53,7 @@ def test_documento_basico():
     assert d["processo_principal"] == "ADI 4.188/RJ"
     assert d["processo"] == "ADI 4.188/RJ, Rel. Min. Nunes Marques, Plenário (Virtual), julgado em 10/11/2026."
     assert d["ramos"] == ["DIREITO CONSTITUCIONAL", "DIREITO ADMINISTRATIVO"]
-    assert d["secao"] == "Plenário" and d["data_julgamento"] == "2026-11-10"
+    assert d["secao"] == "PLENÁRIO" and d["data_julgamento"] == "2026-11-10"
     assert d["tema_busca"] == "sigilo de dados cadastrais" and d["materia"] == ["Competência", "Sigilo"]
     assert d["link"].endswith("informativo1238.htm") and d["resumo_ia"] is None and d["obs"] == []
     assert d["destaque_fonte"] == "resumo" and d["repercussao_geral"] is False and d["tema_rg"] is None
@@ -150,6 +151,37 @@ def test_importar_dry_run_nao_grava():
 def test_desde():
     docs, _ = r.montar_docs([linha(), linha(**{"Informativo": "999"})])
     assert [d["edicao"] for d in imp.so_desde(docs, 1000)] == ["informativo-stf-1238"]
+
+
+class CosmosComDocs:
+    def __init__(self, docs):
+        self.docs = {d["id"]: dict(d) for d in docs}
+        self.patches = []
+
+    def query_items(self, consulta, parameters=None, enable_cross_partition_query=False):
+        return iter([dict(d) for d in self.docs.values()])
+
+    def patch_item(self, item, partition_key, patch_operations):
+        self.patches.append((item, partition_key, patch_operations))
+        for op in patch_operations:
+            self.docs[item][op["path"].lstrip("/")] = op["value"]
+
+
+def test_ajuste_de_secao_so_mexe_no_que_precisa():
+    c = CosmosComDocs([{"id": "1", "edicao": "informativo-stf-1238", "secao": "Plenário"},
+                       {"id": "2", "edicao": "informativo-stf-1238", "secao": "PRIMEIRA TURMA"},
+                       {"id": "3", "edicao": "informativo-stf-1237", "secao": "Segunda Turma"}])
+    res = aj.ajustar(c, progresso=lambda *_: None)
+    assert res == {"total": 3, "a_ajustar": 2, "ajustados": 2}
+    assert {i: d["secao"] for i, d in c.docs.items()} == {"1": "PLENÁRIO", "2": "PRIMEIRA TURMA", "3": "SEGUNDA TURMA"}
+    assert c.patches[0] == ("1", "informativo-stf-1238", [{"op": "replace", "path": "/secao", "value": "PLENÁRIO"}])
+    assert aj.ajustar(c, progresso=lambda *_: None)["ajustados"] == 0        # rodar de novo não faz nada
+
+
+def test_ajuste_de_secao_dry_run_nao_grava():
+    c = CosmosComDocs([{"id": "1", "edicao": "informativo-stf-1238", "secao": "Plenário"}])
+    res = aj.ajustar(c, dry_run=True, progresso=lambda *_: None)
+    assert res["a_ajustar"] == 1 and res["ajustados"] == 0 and not c.patches
 
 
 def test_ler_planilha_de_verdade():

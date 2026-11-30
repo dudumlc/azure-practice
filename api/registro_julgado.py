@@ -11,9 +11,10 @@ Um "bloco" é o dict que o extrator devolve:
 import hashlib
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 RE_PRINCIPAL = re.compile(r"^(.*?),\s*Rel\.")
+RE_DATA = re.compile(r"(\d{1,2})[º°]?[/.](\d{1,2})[/.](\d{2,4})")
 URL_EDICAO = "https://processo.stj.jus.br/SCON/GetPDFINFJ?edicao={edicao}"
 META_ID = "meta"
 META_PARTICAO = "_meta"
@@ -28,6 +29,37 @@ def normalizar(texto):
 def processo_principal(processo):
     m = RE_PRINCIPAL.match(processo)
     return m.group(1).strip() if m else processo[:80].strip()
+
+
+def data_do_processo(processo):
+    """Data do julgamento ('AAAA-MM-DD') lida do texto do processo, ou None.
+
+    Aceita "julgado em 11/2/2025", "julgamento em 15/09/2021", "sessão de julgamento do dia 7/12/2022",
+    "julgado em 29/11/22", "por unanimidade, 09/02/2021" e, em julgamento que durou mais de uma sessão,
+    a data em que foi "finalizado". Datas depois de "DJ"/"DJe" são de publicação e não entram.
+    """
+    melhor = None
+    for m in RE_DATA.finditer(processo):
+        antes = processo[max(0, m.start() - 45):m.start()].lower()
+        if re.search(r"dj[e]?n?\s*:?\s*$", antes):
+            continue
+        if "finalizado em" in antes[-16:]:
+            prioridade = 0
+        elif re.search(r"julgad[oa]s?\b|julgamento|jugado", antes):
+            prioridade = 1
+        elif re.search(r"por (?:unanimidade|maioria)[^,]*,\s*$", antes):
+            prioridade = 2
+        else:
+            continue
+        if melhor is None or prioridade < melhor[0]:
+            melhor = (prioridade, m)
+    if melhor is None:
+        return None
+    dia, mes, ano = (int(x) for x in melhor[1].groups())
+    try:
+        return date(ano + 2000 if ano < 100 else ano, mes, dia).isoformat()
+    except ValueError:
+        return None
 
 
 def edicao_do_arquivo(arquivo):
@@ -90,6 +122,7 @@ def montar_docs(edicao, blocos):
             "tipo": TIPO_INFORMATIVO,
             "processo_principal": principal,
             "processo": proc,
+            "data_julgamento": data_do_processo(proc),     # permite ordenar por data (o STF já grava este campo)
             "secao": str(b.get("SECAO", "")).strip(),
             "ramos": ramos,
             "tema": tema,

@@ -73,8 +73,8 @@
 
     .page-head h1 { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; margin: 0; }
     .page-head p { margin: 6px 0 0; color: var(--muted); max-width: 62ch; }
-    .fontes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
     .quebras { white-space: pre-line; }
+    .badge.trib, .item[aria-current="true"] .badge.trib { background: var(--side); color: #fff; }
 
     /* ---------- Busca (tela 1) ---------- */
     .searchbar {
@@ -335,12 +335,8 @@
     <section id="tela1" class="screen active">
       <header class="page-head">
         <h1>Buscar julgados</h1>
-        <p>Procure por palavras do tema e filtre pelo ramo do direito e pela seção do informativo.</p>
+        <p>Procure por palavras do tema e filtre pelo tribunal, pelo ramo do direito e pela seção ou órgão julgador. Os mais recentes aparecem primeiro.</p>
       </header>
-      <div class="fontes" role="group" aria-label="Fonte dos julgados">
-        <button type="button" class="chip" data-fonte="stj" aria-pressed="true">Informativos do STJ</button>
-        <button type="button" class="chip" data-fonte="stf" aria-pressed="false">Informativos do STF</button>
-      </div>
 
       <form class="searchbar" id="form1">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
@@ -349,6 +345,7 @@
       </form>
 
       <div class="filtros">
+        <div class="dd" id="dd-tribunal"></div>
         <div class="dd" id="dd-ramo"></div>
         <div class="dd" id="dd-secao"></div>
       </div>
@@ -366,12 +363,8 @@
     <section id="tela2" class="screen">
       <header class="page-head">
         <h1>Buscar por descrição</h1>
-        <p>Conte com suas palavras o que você procura. Os julgados mais próximos do sentido do texto aparecem primeiro.</p>
+        <p>Conte com suas palavras o que você procura. Os julgados do STJ e do STF mais próximos do sentido do texto aparecem primeiro.</p>
       </header>
-      <div class="fontes" role="group" aria-label="Fonte dos julgados">
-        <button type="button" class="chip" data-fonte="stj" aria-pressed="true">Informativos do STJ</button>
-        <button type="button" class="chip" data-fonte="stf" aria-pressed="false">Informativos do STF</button>
-      </div>
 
       <form class="composer" id="form2">
         <textarea id="q2" rows="3" maxlength="500" aria-label="Descrição do que você procura" placeholder="Exemplo: o Fisco pode rever o valor declarado das quotas de uma empresa quando ela recebe imóveis em herança?"></textarea>
@@ -430,8 +423,9 @@
 <script>
   const API = '/api';
   const TAMANHO = 20;
-  let FONTE = 'stj';                       // 'stj' | 'stf': vale para as telas 1 e 2
-  const ROTULO_SECAO = { stj: 'Seção do informativo', stf: 'Órgão julgador' };
+  const NOME_TRIBUNAL = { stj: 'STJ', stf: 'STF' };
+  const tribunalDe = it => it.tipo === 'informativo-stf' ? 'STF' : 'STJ';
+  const dataBR = iso => iso ? iso.split('-').reverse().join('/') : '';
   /* 'informativo-stf-1238' -> '1238'; no STJ a edição já é o número ('0911') */
   const numeroEdicao = ed => String(ed ?? '').replace(/^informativo-stf-0*/, '');
   
@@ -491,7 +485,7 @@
   }
 
   /* ---------- Tela 1 ---------- */
-  const S = { ramos: new Set(), secoes: new Set(), palavras: [], termo: '', pagina: 1, total: 0, itens: [], sel: -1, token: 0, completos: new Map() };
+  const S = { tribunais: new Set(), ramos: new Set(), secoes: new Set(), palavras: [], termo: '', pagina: 1, total: 0, itens: [], sel: -1, token: 0, completos: new Map() };
   const list = $('list1'), reader = $('reader1'), split = $('split1'), bar = $('bar1');
   /* Cada tela de resultados tem o seu contexto (estado + elementos); as funções de lista e leitura servem às duas */
   const T1 = { S, list, reader, split, bar };
@@ -500,12 +494,31 @@
 
   /* ---------- Filtros em lista suspensa: busca dentro da lista, ordem alfabética, vários itens ---------- */
   const FILTROS = {
-    ramo:  { rotulo: 'Ramo do direito', busca: 'Buscar ramo…', sel: S.ramos, itens: [] },
-    secao: { rotulo: 'Seção do informativo', busca: 'Buscar seção…', sel: S.secoes, itens: [] }
+    tribunal: { rotulo: 'Tribunal', busca: '', sel: S.tribunais, itens: [], nome: v => NOME_TRIBUNAL[v] || v },
+    ramo:     { rotulo: 'Ramo do direito', busca: 'Buscar ramo…', sel: S.ramos, itens: [], nome: titulo },
+    secao:    { rotulo: 'Seção / órgão julgador', busca: 'Buscar seção ou órgão…', sel: S.secoes, itens: [], nome: titulo }
   };
-  const ordenar = itens => itens.sort((x, y) => titulo(x.valor).localeCompare(titulo(y.valor), 'pt-BR'));
+  const ordenar = (itens, nome) => itens.sort((x, y) => nome(x.valor).localeCompare(nome(y.valor), 'pt-BR'));
   let atraso;
   const agendarBusca = () => { clearTimeout(atraso); atraso = setTimeout(() => buscar(true), 300); };
+
+  /* Filtros em cascata: a cada mudança, o servidor devolve as opções (e as contagens) que sobram com o que já está marcado */
+  let tokenFiltros = 0;
+  async function atualizarFiltros() {
+    const meu = ++tokenFiltros;
+    try {
+      const d = await chamar('/filtros', { tribunais: [...S.tribunais].join('|'), ramos: [...S.ramos].join('|'), secoes: [...S.secoes].join('|') });
+      if (meu !== tokenFiltros) return;
+      const por = { tribunal: d.tribunais, ramo: d.ramos, secao: d.secoes };
+      Object.entries(FILTROS).forEach(([chave, f]) => {
+        const itens = por[chave].map(i => ({ valor: i.valor, total: i.total }));
+        f.sel.forEach(v => { if (!itens.some(i => i.valor === v)) itens.push({ valor: v, total: 0 }); });   // marcado continua visível
+        f.itens = ordenar(itens, f.nome);
+        listarOpcoes(chave);
+      });
+    } catch (e) { /* mantém as opções que já estão na tela */ }
+  }
+  const aoMudarFiltros = () => { resumoFiltros(); agendarBusca(); atualizarFiltros(); };
 
   function montarFiltro(chave) {
     const f = FILTROS[chave], box = $('dd-' + chave);
@@ -515,7 +528,7 @@
         <svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>
       <div class="dd-panel" id="painel-${chave}" hidden>
-        <input type="search" class="dd-busca" placeholder="${f.busca}" aria-label="${f.busca}" autocomplete="off">
+        ${f.busca ? `<input type="search" class="dd-busca" placeholder="${f.busca}" aria-label="${f.busca}" autocomplete="off">` : ''}
         <ul class="dd-list"></ul>
         <div class="dd-foot"><button type="button" class="link" data-acao="limpar">Limpar</button><button type="button" class="btn small" data-acao="fechar">Concluir</button></div>
       </div>`;
@@ -523,30 +536,33 @@
     botao.addEventListener('click', () => {
       const abrir = painel.hidden;
       fecharFiltros();
-      if (abrir) { painel.hidden = false; botao.setAttribute('aria-expanded', 'true'); if (!isMobile()) busca.focus(); }
+      if (abrir) { painel.hidden = false; botao.setAttribute('aria-expanded', 'true'); if (busca && !isMobile()) busca.focus(); }
     });
-    busca.addEventListener('input', () => listarOpcoes(chave));
+    if (busca) busca.addEventListener('input', () => listarOpcoes(chave));
     box.querySelector('.dd-list').addEventListener('change', e => {
       const c = e.target;
       c.checked ? f.sel.add(c.value) : f.sel.delete(c.value);
-      resumoFiltros(); agendarBusca();
+      aoMudarFiltros();
     });
     painel.addEventListener('click', e => {
       const acao = e.target.closest('[data-acao]')?.dataset.acao;
-      if (acao === 'limpar') { f.sel.clear(); listarOpcoes(chave); resumoFiltros(); agendarBusca(); }
+      if (acao === 'limpar') { f.sel.clear(); listarOpcoes(chave); aoMudarFiltros(); }
       if (acao === 'fechar') { fecharFiltros(); botao.focus(); }
     });
     listarOpcoes(chave);
   }
 
   function listarOpcoes(chave) {
-    const f = FILTROS[chave], box = $('dd-' + chave);
-    const termo = dobrar(box.querySelector('.dd-busca').value.trim());
-    const itens = f.itens.filter(i => !termo || dobrar(titulo(i.valor)).includes(termo));
-    box.querySelector('.dd-list').innerHTML = itens.length
+    const f = FILTROS[chave], box = $('dd-' + chave), lista = box.querySelector('.dd-list');
+    const campo = box.querySelector('.dd-busca');
+    const termo = campo ? dobrar(campo.value.trim()) : '';
+    const itens = f.itens.filter(i => !termo || dobrar(f.nome(i.valor)).includes(termo));
+    const foco = document.activeElement && lista.contains(document.activeElement) ? document.activeElement.value : null;
+    lista.innerHTML = itens.length
       ? itens.map(i => `<li><label class="opt"><input type="checkbox" value="${html(i.valor)}"${f.sel.has(i.valor) ? ' checked' : ''}>
-          <span class="opt-nome">${html(titulo(i.valor))}</span><span class="opt-n">${i.total.toLocaleString('pt-BR')}</span></label></li>`).join('')
+          <span class="opt-nome">${html(f.nome(i.valor))}</span><span class="opt-n">${i.total.toLocaleString('pt-BR')}</span></label></li>`).join('')
       : `<li class="dd-vazio">${f.itens.length ? 'Nenhum resultado' : 'Carregando…'}</li>`;
+    if (foco !== null) [...lista.querySelectorAll('input')].find(c => c.value === foco)?.focus();    // a lista é redesenhada: devolve o foco
   }
 
   function fecharFiltros() {
@@ -560,21 +576,21 @@
     Object.entries(FILTROS).forEach(([chave, f]) => {
       const n = $('dd-' + chave).querySelector('.dd-n');
       n.textContent = f.sel.size; n.hidden = !f.sel.size;
-      [...f.sel].sort((x, y) => titulo(x).localeCompare(titulo(y), 'pt-BR')).forEach(v =>
-        etiquetas.push(`<button type="button" class="chip" aria-pressed="true" data-chave="${chave}" data-valor="${html(v)}" title="Remover filtro">${html(titulo(v))}<span class="x" aria-hidden="true">×</span></button>`));
+      [...f.sel].sort((x, y) => f.nome(x).localeCompare(f.nome(y), 'pt-BR')).forEach(v =>
+        etiquetas.push(`<button type="button" class="chip" aria-pressed="true" data-chave="${chave}" data-valor="${html(v)}" title="Remover filtro">${html(f.nome(v))}<span class="x" aria-hidden="true">×</span></button>`));
     });
     $('sel1').innerHTML = etiquetas.join('') + (etiquetas.length > 1 ? '<button type="button" class="link" data-acao="limpar-tudo">Limpar filtros</button>' : '');
   }
 
   $('sel1').addEventListener('click', e => {
-    if (e.target.closest('[data-acao="limpar-tudo"]')) { S.ramos.clear(); S.secoes.clear(); }
+    if (e.target.closest('[data-acao="limpar-tudo"]')) { S.tribunais.clear(); S.ramos.clear(); S.secoes.clear(); }
     else {
       const c = e.target.closest('.chip');
       if (!c) return;
       FILTROS[c.dataset.chave].sel.delete(c.dataset.valor);
     }
     Object.keys(FILTROS).forEach(listarOpcoes);
-    resumoFiltros(); buscar(true);
+    resumoFiltros(); buscar(true); atualizarFiltros();
   });
   document.addEventListener('click', e => { if (!e.target.closest('.dd')) fecharFiltros(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharFiltros(); });
@@ -584,10 +600,12 @@
     if (!E.itens.length) { T.list.innerHTML = ''; return; }
     T.list.innerHTML = E.itens.map((it, i) => {
       const extra = it.ramos.length > 1 ? `<span class="badge more">+${it.ramos.length - 1}</span>` : '';
+      const ramo = it.ramos[0] ? html(titulo(it.ramos[0])) : 'Sem ramo informado';
+      const linha = [dataBR(it.data_julgamento), dadosProcesso(it.processo).principal, 'Informativo ' + numeroEdicao(it.edicao)].filter(Boolean);
       return `<li><button class="item" data-i="${i}" aria-current="${i === E.sel}">
-        <div class="item-top"><span class="badges"><span class="badge">${html(titulo(it.ramos[0] || ''))}</span>${extra}</span></div>
+        <div class="item-top"><span class="badges"><span class="badge trib">${tribunalDe(it)}</span><span class="badge">${ramo}</span>${extra}</span></div>
         <p class="item-tese">${destacar(it.destaque || it.tema, E.palavras)}</p>
-        <span class="item-proc">${html(dadosProcesso(it.processo).principal)} · Informativo ${html(numeroEdicao(it.edicao))}</span>
+        <span class="item-proc">${html(linha.join(' · '))}</span>
       </button></li>`;
     }).join('') + (E.itens.length < E.total
       ? `<li class="more-wrap"><button class="btn ghost" type="button" id="mais">Carregar mais</button></li>` : '');
@@ -609,9 +627,8 @@
       mensagem('Buscando…');
     }
     try {
-      const fonte = FONTE;
-      const dados = await chamar('/julgados', { ramos: [...S.ramos].join('|'), secoes: [...S.secoes].join('|'), q: S.termo, pagina: S.pagina, tamanho: TAMANHO, fonte: FONTE });
-      if (meu !== S.token || fonte !== FONTE) return;
+      const dados = await chamar('/julgados', { tribunais: [...S.tribunais].join('|'), ramos: [...S.ramos].join('|'), secoes: [...S.secoes].join('|'), q: S.termo, pagina: S.pagina, tamanho: TAMANHO });
+      if (meu !== S.token) return;
       S.total = dados.total;
       S.itens = S.itens.concat(dados.itens);
       bar.innerHTML = `${S.total.toLocaleString('pt-BR')} julgado${S.total === 1 ? '' : 's'} encontrado${S.total === 1 ? '' : 's'}`
@@ -647,10 +664,10 @@
     const materia = Array.isArray(it.materia) && it.materia.length ? it.materia.map(html).join(' · ') : '';
     return `
       <button class="back" type="button">‹ Voltar à lista</button>
-      <div class="badges">${it.ramos.map(r => `<span class="badge">${html(titulo(r))}</span>`).join('')}</div>
+      <div class="badges"><span class="badge trib">${tribunalDe(it)}</span>${it.ramos.length ? it.ramos.map(r => `<span class="badge">${html(titulo(r))}</span>`).join('') : '<span class="badge more">Sem ramo informado</span>'}</div>
       <h2>${html(d.principal)}</h2>
       <dl class="facts">
-        ${fato(stf ? 'Órgão julgador' : 'Seção do informativo', html(titulo(it.secao || '')))}${fato('Órgão julgador', orgao)}${fato('Relator', html(d.relator))}${fato('Julgamento', html(d.julgamento))}${fato('Repercussão geral', rg)}${fato('Publicado em', link)}
+        ${fato(stf ? 'Órgão julgador' : 'Seção do informativo', html(titulo(it.secao || '')))}${fato('Órgão julgador', orgao)}${fato('Relator', html(d.relator))}${fato('Julgamento', html(dataBR(it.data_julgamento) || d.julgamento))}${fato('Repercussão geral', rg)}${fato('Publicado em', link)}
       </dl>
       ${it.destaque ? `<h3>${rotuloDestaque}</h3><p class="tese${stf ? ' quebras' : ''}">${destacar(it.destaque, palavras)}</p>` : ''}
       <h3>Tema</h3>
@@ -713,7 +730,7 @@
     mensagem('Buscando… isso pode levar alguns segundos.', false, T2);
     btnBusca2.disabled = true;
     try {
-      const { ok, dados } = await postar('/busca', { descricao: texto, fonte: FONTE });
+      const { ok, dados } = await postar('/busca', { descricao: texto });
       if (meu !== S2.token) return;
       if (!ok) {
         T2.bar.textContent = 'Busca indisponível';
@@ -738,46 +755,10 @@
   T2.list.addEventListener('click', e => { const b = e.target.closest('.item'); if (b) selecionar(+b.dataset.i, true, T2); });
   T2.reader.addEventListener('click', e => { if (e.target.closest('.back')) { T2.split.classList.remove('open'); window.scrollTo(0, 0); } });
   mensagem('Os julgados mais próximos do sentido da sua descrição aparecem aqui.', false, T2);
-  /* ramos e seções da fonte escolhida (descarta a resposta se a fonte mudou no meio do caminho) */
-  async function carregarFiltros() {
-    const fonte = FONTE;
-    for (const [chave, caminho, campo] of [['ramo', '/ramos', 'ramo'], ['secao', '/secoes', 'secao']]) {
-      let itens = [];
-      try { itens = ordenar((await chamar(caminho, { fonte })).map(r => ({ valor: r[campo], total: r.total }))); } catch (e) { /* lista vazia */ }
-      if (fonte !== FONTE) return;
-      FILTROS[chave].itens = itens;
-      listarOpcoes(chave);
-    }
-  }
-
-  function trocarFonte(nova) {
-    if (nova === FONTE) return;
-    FONTE = nova;
-    document.querySelectorAll('[data-fonte]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fonte === nova)));
-    S.ramos.clear(); S.secoes.clear();
-    FILTROS.secao.rotulo = ROTULO_SECAO[nova];
-    $('dd-secao').querySelector('.dd-btn span').textContent = ROTULO_SECAO[nova];
-    Object.values(FILTROS).forEach(f => { f.itens = []; });
-    Object.keys(FILTROS).forEach(listarOpcoes);
-    resumoFiltros();
-    S2.token++; S2.itens = []; S2.sel = -1; S2.total = 0;           // resultados da outra fonte saem da tela 2
-    T2.split.classList.remove('open');
-    T2.bar.textContent = 'Descreva o que procura e aperte “Buscar julgados”.';
-    mensagem('Os julgados mais próximos do sentido da sua descrição aparecem aqui.', false, T2);
-    btnBusca2.disabled = false;
-    carregarFiltros();
-    buscar(true);
-  }
-
-  document.addEventListener('click', e => {
-    const b = e.target.closest('.fontes [data-fonte]');
-    if (b) trocarFonte(b.dataset.fonte);
-  });
-
   async function iniciar() {
     Object.keys(FILTROS).forEach(montarFiltro);
     buscar(true);
-    carregarFiltros();
+    atualizarFiltros();
   }
 
   /* ---------- Tela 3: sobre a base ---------- */
