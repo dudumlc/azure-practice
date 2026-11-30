@@ -2,6 +2,7 @@
 API do buscador de jurisprudência (Azure Static Web Apps, pasta api/).
 
 Rotas (todas GET):
+  Todas aceitam fonte=stj (padrão) ou fonte=stf; qualquer outro valor devolve 400.
   /api/meta                       dados da Tela 3 (última edição, total, atualização...)
   /api/ramos                      ramos do direito com a quantidade de julgados de cada um
   /api/secoes                     seções do informativo (turmas, seções, repetitivos...) com a quantidade de cada uma
@@ -11,7 +12,7 @@ Rotas (todas GET):
         q=plano de saude                    (opcional, todas as palavras precisam aparecer)
         pagina=1  tamanho=20                (tamanho máximo 50)
   /api/julgados/{edicao}/{id}     um julgado completo, com o inteiro teor
-  POST /api/busca                 busca por descrição (vetores): corpo {"descricao": "...", "ramos": [...], "secoes": [...]};
+  POST /api/busca                 busca por descrição (vetores): corpo {"descricao": "...", "ramos": [...], "secoes": [...], "fonte": "stj"|"stf"};
                                   devolve os 20 julgados mais parecidos (400 | 429 limite | 503 indisponível)
   POST /api/atualizar             roda a verificação de edições novas e responde com o resultado
                                   (200 | 409 em andamento | 429 em espera); leva até ~35 s
@@ -35,7 +36,10 @@ app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 BANCO = os.environ.get("COSMOS_DATABASE", "jurisprudencia")
 CONTAINER = os.environ.get("COSMOS_CONTAINER", "acervo")
 TAMANHO_MAXIMO = 50
-CAMPOS_LISTA = ("c.id, c.edicao, c.processo, c.secao, c.ramos, c.tema, c.destaque, c.link, c.resumo_ia")
+CAMPOS_LISTA = busca_semantica.CAMPOS
+# fonte (parâmetro da API) -> como achar os documentos dela e qual é o documento de controle
+FONTES = {"stj": {"tipo_outro": "informativo-stf", "meta": "meta"},     # STJ = tudo o que não é do STF (inclui docs antigos sem `tipo`)
+          "stf": {"tipo": "informativo-stf", "meta": "meta-stf"}}
 
 _container = None
 _cache = {}                   # nome -> {"quando": ..., "dados": ...}
@@ -61,9 +65,23 @@ def resposta(corpo, status=200, cabecalhos=None):
                              mimetype="application/json", headers={"Cache-Control": "no-store", **(cabecalhos or {})})
 
 
-def montar_filtro(ramos, secoes, termo):
+def fonte_de(valor):
+    """'stj' (padrão quando vazio) ou 'stf'; outro valor -> ValueError (a rota responde 400)."""
+    f = str(valor or "stj").strip().lower()
+    if f not in FONTES:
+        raise ValueError("fonte inválida")
+    return f
+
+
+def montar_filtro(ramos, secoes, termo, fonte="stj"):
     """-> (trecho WHERE, parâmetros). Tudo parametrizado: nada do usuário entra no texto da query."""
     condicoes, params = ['c.edicao != "_meta"'], []
+    if "tipo" in FONTES[fonte]:
+        condicoes.append("c.tipo = @fonte")
+        params.append({"name": "@fonte", "value": FONTES[fonte]["tipo"]})
+    else:
+        condicoes.append("(NOT IS_DEFINED(c.tipo) OR c.tipo != @fonte)")
+        params.append({"name": "@fonte", "value": FONTES[fonte]["tipo_outro"]})
     if ramos:
         ors = []
         for i, r in enumerate(ramos):
@@ -92,8 +110,10 @@ def inteiro(valor, padrao, minimo, maximo):
 @app.route(route="meta", methods=["GET"])
 def meta(req: func.HttpRequest) -> func.HttpResponse:
     try:
-        doc = container().read_item("meta", partition_key="_meta")
+        doc = container().read_item(FONTES[fonte_de(req.params.get("fonte"))]["meta"], partition_key="_meta")
         return resposta({k: v for k, v in doc.items() if not k.startswith("_")})
+    except ValueError:
+        return resposta({"erro": "fonte inválida"}, 400)
     except exceptions.CosmosResourceNotFoundError:
         return resposta({"erro": "base ainda sem dados"}, 404)
     except Exception:
@@ -101,23 +121,28 @@ def meta(req: func.HttpRequest) -> func.HttpResponse:
         return resposta({"erro": "falha ao consultar a base"}, 500)
 
 
-def contagem_em_cache(nome, consulta, extrair):
-    """Conta valores de um campo percorrendo a base uma vez por hora (GROUP BY entre partições não é aceito pelo SDK)."""
+def contagem_em_cache(nome, campo, fonte, extrair):
+    """Conta valores de um campo percorrendo a base uma vez por hora e por fonte (GROUP BY entre partições não é aceito pelo SDK)."""
     agora = time.time()
-    item = _cache.get(nome)
+    chave = f"{nome}:{fonte}"
+    item = _cache.get(chave)
     if item is None or agora - item["quando"] > CACHE_SEGUNDOS:
-        valores = container().query_items(consulta, enable_cross_partition_query=True)
+        where, params = montar_filtro([], [], "", fonte)
+        valores = container().query_items(f"SELECT VALUE c.{campo} FROM c WHERE {where}", parameters=params,
+                                          enable_cross_partition_query=True)
         contagem = Counter(v for lista in valores for v in extrair(lista) if v)
         item = {"quando": agora, "dados": [{"nome": k, "total": n} for k, n in sorted(contagem.items())]}
-        _cache[nome] = item
+        _cache[chave] = item
     return item["dados"]
 
 
 @app.route(route="ramos", methods=["GET"])
 def ramos(req: func.HttpRequest) -> func.HttpResponse:
     try:
-        dados = contagem_em_cache("ramos", 'SELECT VALUE c.ramos FROM c WHERE c.edicao != "_meta"', lambda lista: lista)
+        dados = contagem_em_cache("ramos", "ramos", fonte_de(req.params.get("fonte")), lambda lista: lista)
         return resposta([{"ramo": d["nome"], "total": d["total"]} for d in dados])
+    except ValueError:
+        return resposta({"erro": "fonte inválida"}, 400)
     except Exception:
         logging.exception("ramos")
         return resposta({"erro": "falha ao consultar a base"}, 500)
@@ -126,8 +151,10 @@ def ramos(req: func.HttpRequest) -> func.HttpResponse:
 @app.route(route="secoes", methods=["GET"])
 def secoes(req: func.HttpRequest) -> func.HttpResponse:
     try:
-        dados = contagem_em_cache("secoes", 'SELECT VALUE c.secao FROM c WHERE c.edicao != "_meta"', lambda v: [v])
+        dados = contagem_em_cache("secoes", "secao", fonte_de(req.params.get("fonte")), lambda v: [v])
         return resposta([{"secao": d["nome"], "total": d["total"]} for d in dados])
+    except ValueError:
+        return resposta({"erro": "fonte inválida"}, 400)
     except Exception:
         logging.exception("secoes")
         return resposta({"erro": "falha ao consultar a base"}, 500)
@@ -142,7 +169,7 @@ def julgados(req: func.HttpRequest) -> func.HttpResponse:
         tamanho = inteiro(req.params.get("tamanho"), 20, 1, TAMANHO_MAXIMO)
         pagina = inteiro(req.params.get("pagina"), 1, 1, 10_000)
 
-        where, params = montar_filtro(ramos_sel, secoes_sel, termo)
+        where, params = montar_filtro(ramos_sel, secoes_sel, termo, fonte_de(req.params.get("fonte")))
         c = container()
         total = next(iter(c.query_items(f"SELECT VALUE COUNT(1) FROM c WHERE {where}",
                                         parameters=params, enable_cross_partition_query=True)), 0)
@@ -151,6 +178,8 @@ def julgados(req: func.HttpRequest) -> func.HttpResponse:
             parameters=params + [{"name": "@o", "value": (pagina - 1) * tamanho}, {"name": "@l", "value": tamanho}],
             enable_cross_partition_query=True))
         return resposta({"total": total, "pagina": pagina, "tamanho": tamanho, "itens": itens})
+    except ValueError:
+        return resposta({"erro": "fonte inválida"}, 400)
     except Exception:
         logging.exception("julgados")
         return resposta({"erro": "falha ao consultar a base"}, 500)
@@ -194,7 +223,11 @@ def busca(req: func.HttpRequest) -> func.HttpResponse:
             corpo = None
         if not isinstance(corpo, dict):
             return resposta({"erro": "Pedido inválido."}, 400)
-        where, params = montar_filtro(lista_de_textos(corpo.get("ramos")), lista_de_textos(corpo.get("secoes")), "")
+        try:
+            fonte = fonte_de(corpo.get("fonte"))
+        except ValueError:
+            return resposta({"erro": "Pedido inválido."}, 400)
+        where, params = montar_filtro(lista_de_textos(corpo.get("ramos")), lista_de_textos(corpo.get("secoes")), "", fonte)
         dados = busca_semantica.buscar(container(), corpo.get("descricao"), where, params,
                                        os.environ.get("GEMINI_API_KEY"), quem_pediu(req),
                                        _limite_pessoa, _cache_vetores, teto_dia=BUSCAS_POR_DIA)

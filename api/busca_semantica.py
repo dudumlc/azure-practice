@@ -25,7 +25,8 @@ JANELA_PESSOA_S = 600
 BUSCAS_POR_DIA = 700                                 # sobra folga da cota de ~1.000/dia para a atualização semanal
 DIA_GEMINI = timezone(timedelta(hours=-8))           # a cota do Gemini zera à meia-noite do Pacífico
 ID_COTA, PARTICAO_COTA = "cota_busca", "_meta"
-CAMPOS = "c.id, c.edicao, c.processo, c.secao, c.ramos, c.tema, c.destaque, c.link, c.resumo_ia"
+CAMPOS = ("c.id, c.edicao, c.tipo, c.processo, c.secao, c.ramos, c.tema, c.destaque, c.destaque_fonte, c.link, c.resumo_ia, "
+          "c.materia, c.legislacao, c.repercussao_geral, c.tema_rg")
 MSG_INDISPONIVEL = "A busca por descrição está indisponível no momento. Use a busca por filtros enquanto isso."
 
 

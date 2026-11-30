@@ -73,6 +73,8 @@
 
     .page-head h1 { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; margin: 0; }
     .page-head p { margin: 6px 0 0; color: var(--muted); max-width: 62ch; }
+    .fontes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .quebras { white-space: pre-line; }
 
     /* ---------- Busca (tela 1) ---------- */
     .searchbar {
@@ -255,7 +257,7 @@
       background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
       box-shadow: 0 12px 32px rgba(15,28,32,.16); padding: 10px;
     }
-    .dd-panel[hidden] { display: none; }
+    .dd-panel[hidden], .dd-n[hidden] { display: none; }
     .dd-busca {
       width: 100%; border: 1px solid var(--line); border-radius: 9px;
       padding: 8px 10px; outline: 0; background: var(--paper);
@@ -335,6 +337,10 @@
         <h1>Buscar julgados</h1>
         <p>Procure por palavras do tema e filtre pelo ramo do direito e pela seção do informativo.</p>
       </header>
+      <div class="fontes" role="group" aria-label="Fonte dos julgados">
+        <button type="button" class="chip" data-fonte="stj" aria-pressed="true">Informativos do STJ</button>
+        <button type="button" class="chip" data-fonte="stf" aria-pressed="false">Informativos do STF</button>
+      </div>
 
       <form class="searchbar" id="form1">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
@@ -362,6 +368,10 @@
         <h1>Buscar por descrição</h1>
         <p>Conte com suas palavras o que você procura. Os julgados mais próximos do sentido do texto aparecem primeiro.</p>
       </header>
+      <div class="fontes" role="group" aria-label="Fonte dos julgados">
+        <button type="button" class="chip" data-fonte="stj" aria-pressed="true">Informativos do STJ</button>
+        <button type="button" class="chip" data-fonte="stf" aria-pressed="false">Informativos do STF</button>
+      </div>
 
       <form class="composer" id="form2">
         <textarea id="q2" rows="3" maxlength="500" aria-label="Descrição do que você procura" placeholder="Exemplo: o Fisco pode rever o valor declarado das quotas de uma empresa quando ela recebe imóveis em herança?"></textarea>
@@ -387,8 +397,9 @@
         <dl class="specs">
           <div><dt>Última atualização</dt><dd id="m-atualizado">...</dd></div>
           <div><dt>Última verificação</dt><dd id="m-verificado">...</dd></div>
-          <div><dt>Julgados na base</dt><dd id="m-total">...</dd></div>
-          <div><dt>Edições na base</dt><dd id="m-edicoes">...</dd></div>
+          <div><dt>Informativos do STJ</dt><dd id="m-total">...</dd></div>
+          <div><dt>Edições do STJ</dt><dd id="m-edicoes">...</dd></div>
+          <div><dt>Informativos do STF</dt><dd id="m-stf">...</dd></div>
           <div><dt>Fonte dos dados</dt><dd id="m-fonte">...</dd></div>
           <div><dt>IA</dt><dd id="m-ia">...</dd></div>
           <div><dt>Versão do app</dt><dd>0.4, busca por filtros, busca por descrição e verificação de edições novas</dd></div>
@@ -419,6 +430,10 @@
 <script>
   const API = '/api';
   const TAMANHO = 20;
+  let FONTE = 'stj';                       // 'stj' | 'stf': vale para as telas 1 e 2
+  const ROTULO_SECAO = { stj: 'Seção do informativo', stf: 'Órgão julgador' };
+  /* 'informativo-stf-1238' -> '1238'; no STJ a edição já é o número ('0911') */
+  const numeroEdicao = ed => String(ed ?? '').replace(/^informativo-stf-0*/, '');
   
   const isMobile = () => window.matchMedia('(max-width: 900px)').matches;
   const $ = id => document.getElementById(id);
@@ -464,7 +479,7 @@
   }
 
   /* ---------- Dados do processo (lidos do texto do campo "processo") ---------- */
-  const RE_ORGAO = /(Corte Especial|(?:Primeira|Segunda|Terceira|Quarta|Quinta|Sexta) (?:Turma|Seção))/;
+  const RE_ORGAO = /(Corte Especial|Plenário|(?:Primeira|Segunda|Terceira|Quarta|Quinta|Sexta) (?:Turma|Seção))/;
   function dadosProcesso(p) {
     const principal = /,\s*Rel\./.test(p) ? p.split(/,\s*Rel\./)[0].trim() : p.slice(0, 80);
     return {
@@ -572,7 +587,7 @@
       return `<li><button class="item" data-i="${i}" aria-current="${i === E.sel}">
         <div class="item-top"><span class="badges"><span class="badge">${html(titulo(it.ramos[0] || ''))}</span>${extra}</span></div>
         <p class="item-tese">${destacar(it.destaque || it.tema, E.palavras)}</p>
-        <span class="item-proc">${html(dadosProcesso(it.processo).principal)} · Informativo ${html(it.edicao)}</span>
+        <span class="item-proc">${html(dadosProcesso(it.processo).principal)} · Informativo ${html(numeroEdicao(it.edicao))}</span>
       </button></li>`;
     }).join('') + (E.itens.length < E.total
       ? `<li class="more-wrap"><button class="btn ghost" type="button" id="mais">Carregar mais</button></li>` : '');
@@ -594,8 +609,9 @@
       mensagem('Buscando…');
     }
     try {
-      const dados = await chamar('/julgados', { ramos: [...S.ramos].join('|'), secoes: [...S.secoes].join('|'), q: S.termo, pagina: S.pagina, tamanho: TAMANHO });
-      if (meu !== S.token) return;
+      const fonte = FONTE;
+      const dados = await chamar('/julgados', { ramos: [...S.ramos].join('|'), secoes: [...S.secoes].join('|'), q: S.termo, pagina: S.pagina, tamanho: TAMANHO, fonte: FONTE });
+      if (meu !== S.token || fonte !== FONTE) return;
       S.total = dados.total;
       S.itens = S.itens.concat(dados.itens);
       bar.innerHTML = `${S.total.toLocaleString('pt-BR')} julgado${S.total === 1 ? '' : 's'} encontrado${S.total === 1 ? '' : 's'}`
@@ -610,25 +626,41 @@
     }
   }
 
+  const TITULO_DESTAQUE = { 'resumo': 'Resumo', 'resumo+tese': 'Resumo e tese', 'tese': 'Tese', 'noticia': 'Início da notícia' };
+
+  /* inteiro teor (STJ) ou notícia completa (STF); undefined = ainda carregando */
+  function blocoTeor(it, teor, palavras) {
+    if (teor === undefined) return '<details><summary>Carregando inteiro teor…</summary></details>';
+    if (!teor) return '';
+    const stf = it.tipo === 'informativo-stf';
+    return `<details><summary>${stf ? 'Notícia completa do informativo' : 'Informações do inteiro teor'}</summary><p${stf ? ' class="quebras"' : ''}>${destacar(teor, palavras)}</p></details>`;
+  }
+
   function leitor(it, teor, palavras) {
-    const d = dadosProcesso(it.processo);
+    const d = dadosProcesso(it.processo), stf = it.tipo === 'informativo-stf';
     const fato = (rotulo, valor) => valor ? `<div><dt>${rotulo}</dt><dd>${valor}</dd></div>` : '';
-    const link = it.link ? `<a href="${html(it.link)}" target="_blank" rel="noopener">Informativo ${html(it.edicao)}</a>` : html(it.edicao);
+    const numero = html(numeroEdicao(it.edicao));
+    const link = it.link ? `<a href="${html(it.link)}" target="_blank" rel="noopener">Informativo ${numero}</a>` : numero;
+    const orgao = titulo(d.orgao) === titulo(it.secao || '') ? '' : html(d.orgao);       // no STF a seção já é o órgão
+    const rg = it.repercussao_geral ? (it.tema_rg ? 'Tema ' + html(it.tema_rg) : 'Sim') : '';
+    const rotuloDestaque = stf ? (TITULO_DESTAQUE[it.destaque_fonte] || 'Resumo') : 'Tese';
+    const materia = Array.isArray(it.materia) && it.materia.length ? it.materia.map(html).join(' · ') : '';
     return `
       <button class="back" type="button">‹ Voltar à lista</button>
       <div class="badges">${it.ramos.map(r => `<span class="badge">${html(titulo(r))}</span>`).join('')}</div>
       <h2>${html(d.principal)}</h2>
       <dl class="facts">
-        ${fato('Seção do informativo', html(titulo(it.secao || '')))}${fato('Órgão julgador', html(d.orgao))}${fato('Relator', html(d.relator))}${fato('Julgamento', html(d.julgamento))}${fato('Publicado em', link)}
+        ${fato(stf ? 'Órgão julgador' : 'Seção do informativo', html(titulo(it.secao || '')))}${fato('Órgão julgador', orgao)}${fato('Relator', html(d.relator))}${fato('Julgamento', html(d.julgamento))}${fato('Repercussão geral', rg)}${fato('Publicado em', link)}
       </dl>
-      ${it.destaque ? `<h3>Tese</h3><p class="tese">${destacar(it.destaque, palavras)}</p>` : ''}
+      ${it.destaque ? `<h3>${rotuloDestaque}</h3><p class="tese${stf ? ' quebras' : ''}">${destacar(it.destaque, palavras)}</p>` : ''}
       <h3>Tema</h3>
       <p class="tema">${destacar(it.tema, palavras)}</p>
+      ${materia ? `<h3>Matéria</h3><p class="proc">${materia}</p>` : ''}
+      ${it.legislacao ? `<h3>Legislação</h3><p class="proc quebras">${html(it.legislacao)}</p>` : ''}
       <h3>Processo</h3>
       <p class="proc">${html(it.processo)}</p>
       ${it.resumo_ia ? `<section class="ai"><h3>Resumo gerado por IA</h3><p>${html(it.resumo_ia)}</p></section>` : ''}
-      <div id="teor-slot">${teor === undefined ? '<details><summary>Carregando inteiro teor…</summary></details>'
-        : teor ? `<details><summary>Informações do inteiro teor</summary><p>${destacar(teor, palavras)}</p></details>` : ''}</div>`;
+      <div id="teor-slot">${blocoTeor(it, teor, palavras)}</div>`;
   }
 
   async function selecionar(i, abrir, T = T1) {
@@ -648,8 +680,7 @@
     } catch (e) { E.completos.set(chave, ''); }
     if (E.sel === i) {
       const slot = T.reader.querySelector('#teor-slot');
-      if (slot) slot.innerHTML = E.completos.get(chave)
-        ? `<details><summary>Informações do inteiro teor</summary><p>${destacar(E.completos.get(chave), E.palavras)}</p></details>` : '';
+      if (slot) slot.innerHTML = blocoTeor(it, E.completos.get(chave), E.palavras);
     }
   }
 
@@ -682,7 +713,7 @@
     mensagem('Buscando… isso pode levar alguns segundos.', false, T2);
     btnBusca2.disabled = true;
     try {
-      const { ok, dados } = await postar('/busca', { descricao: texto });
+      const { ok, dados } = await postar('/busca', { descricao: texto, fonte: FONTE });
       if (meu !== S2.token) return;
       if (!ok) {
         T2.bar.textContent = 'Busca indisponível';
@@ -707,17 +738,46 @@
   T2.list.addEventListener('click', e => { const b = e.target.closest('.item'); if (b) selecionar(+b.dataset.i, true, T2); });
   T2.reader.addEventListener('click', e => { if (e.target.closest('.back')) { T2.split.classList.remove('open'); window.scrollTo(0, 0); } });
   mensagem('Os julgados mais próximos do sentido da sua descrição aparecem aqui.', false, T2);
+  /* ramos e seções da fonte escolhida (descarta a resposta se a fonte mudou no meio do caminho) */
+  async function carregarFiltros() {
+    const fonte = FONTE;
+    for (const [chave, caminho, campo] of [['ramo', '/ramos', 'ramo'], ['secao', '/secoes', 'secao']]) {
+      let itens = [];
+      try { itens = ordenar((await chamar(caminho, { fonte })).map(r => ({ valor: r[campo], total: r.total }))); } catch (e) { /* lista vazia */ }
+      if (fonte !== FONTE) return;
+      FILTROS[chave].itens = itens;
+      listarOpcoes(chave);
+    }
+  }
+
+  function trocarFonte(nova) {
+    if (nova === FONTE) return;
+    FONTE = nova;
+    document.querySelectorAll('[data-fonte]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fonte === nova)));
+    S.ramos.clear(); S.secoes.clear();
+    FILTROS.secao.rotulo = ROTULO_SECAO[nova];
+    $('dd-secao').querySelector('.dd-btn span').textContent = ROTULO_SECAO[nova];
+    Object.values(FILTROS).forEach(f => { f.itens = []; });
+    Object.keys(FILTROS).forEach(listarOpcoes);
+    resumoFiltros();
+    S2.token++; S2.itens = []; S2.sel = -1; S2.total = 0;           // resultados da outra fonte saem da tela 2
+    T2.split.classList.remove('open');
+    T2.bar.textContent = 'Descreva o que procura e aperte “Buscar julgados”.';
+    mensagem('Os julgados mais próximos do sentido da sua descrição aparecem aqui.', false, T2);
+    btnBusca2.disabled = false;
+    carregarFiltros();
+    buscar(true);
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.fontes [data-fonte]');
+    if (b) trocarFonte(b.dataset.fonte);
+  });
+
   async function iniciar() {
     Object.keys(FILTROS).forEach(montarFiltro);
     buscar(true);
-    try {
-      FILTROS.ramo.itens = ordenar((await chamar('/ramos')).map(r => ({ valor: r.ramo, total: r.total })));
-      listarOpcoes('ramo');
-    } catch (e) { FILTROS.ramo.itens = []; }
-    try {
-      FILTROS.secao.itens = ordenar((await chamar('/secoes')).map(r => ({ valor: r.secao, total: r.total })));
-      listarOpcoes('secao');
-    } catch (e) { FILTROS.secao.itens = []; }
+    carregarFiltros();
   }
 
   /* ---------- Tela 3: sobre a base ---------- */
@@ -725,13 +785,18 @@
   const soData = iso => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
   async function carregarMeta() {
+    let stf = null;
+    try { stf = await chamar('/meta', { fonte: 'stf' }); } catch (e) { /* STF ainda não importado */ }
+    $('m-stf').textContent = stf
+      ? `${stf.total_julgados.toLocaleString('pt-BR')} julgados em ${stf.total_edicoes} edições (até o Informativo ${stf.ultima_edicao})`
+      : 'Ainda não incluídos';
     try {
       const m = await chamar('/meta');
       $('m-atualizado').textContent = dataHora(m.atualizado_em);
       $('m-verificado').textContent = dataHora(m.ultima_verificacao);
-      $('m-total').textContent = m.total_julgados.toLocaleString('pt-BR');
+      $('m-total').textContent = `${m.total_julgados.toLocaleString('pt-BR')} julgados`;
       $('m-edicoes').textContent = `${m.total_edicoes} (até o Informativo ${m.ultima_edicao})`;
-      $('m-fonte').textContent = m.fonte;
+      $('m-fonte').textContent = stf ? `${m.fonte}; ${stf.fonte}` : m.fonte;
       $('m-ia').textContent = m.modelos ? [].concat(m.modelos).join(', ') : 'Gemini (vetores da busca por descrição)';
       $('foot-data').textContent = 'Base atualizada em ' + soData(m.atualizado_em);
     } catch (e) {
