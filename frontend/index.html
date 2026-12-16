@@ -321,7 +321,11 @@
       .dp-quadro th { text-align: left; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 3pt 6pt; border-bottom: 1pt solid var(--ink); }
       .dp-quadro td { padding: 3pt 6pt; border-bottom: .5pt solid #c9d1d3; vertical-align: top; }
       .dp-quadro tr { break-inside: avoid; }
-      .dp-item { break-inside: avoid; page-break-inside: avoid; border-top: .75pt solid #8a979c; padding-top: 9pt; margin-top: 12pt; }
+      .dp-item { border-top: .75pt solid #8a979c; padding-top: 9pt; margin-top: 12pt; }
+      .dp-topo, .dp-item h2, .dp-fatos, .dp-item h3 { break-after: avoid; page-break-after: avoid; }
+      #doc-print p { orphans: 3; widows: 3; }
+      .dp-teor { margin: 0; font-family: var(--serif); font-size: 10pt; line-height: 1.5; }
+      .dp-falha { color: #9a2b2b; font-style: italic; }
       .dp-quadro + .dp-item { margin-top: 14pt; }
       .dp-topo { display: flex; align-items: center; gap: 4pt; flex-wrap: wrap; }
       .dp-n { font-family: var(--serif); font-size: 14pt; font-weight: 600; color: var(--accent); margin-right: 4pt; }
@@ -916,8 +920,30 @@
     mostrarTela('tela-doc');
   }
 
-  /* Um julgado do PDF: mesmos dados da leitura na tela */
+  /* Documento completo de cada julgado (inteiro teor, observações, redator…): a lista da busca não traz esses campos */
+  const detalhes = new Map();
+  const chaveDe = it => it.edicao + '/' + it.id;
+  const buscarDetalhe = it => chamar('/julgados/' + encodeURIComponent(it.edicao) + '/' + encodeURIComponent(it.id));
+
+  async function carregarDetalhes(itens, progresso) {
+    const fila = itens.filter(it => !detalhes.has(chaveDe(it)));
+    const total = fila.length;
+    let feitos = 0;
+    const trabalhar = async () => {
+      while (fila.length) {
+        const it = fila.shift();
+        for (let tentativa = 0; tentativa < 2 && !detalhes.has(chaveDe(it)); tentativa++) {
+          try { detalhes.set(chaveDe(it), await buscarDetalhe(it)); } catch (e) { /* tenta mais uma vez; se falhar, o PDF avisa */ }
+        }
+        progresso(++feitos, total);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(5, total) }, trabalhar));
+  }
+
+  /* Um julgado do PDF: todos os dados do julgado */
   function blocoDocumento(it, k) {
+    const dt = detalhes.get(chaveDe(it)), todo = dt || {};
     const d = dadosProcesso(it.processo), stf = it.tipo === 'informativo-stf';
     const orgao = titulo(d.orgao) === titulo(it.secao || '') ? '' : d.orgao;
     const rg = it.repercussao_geral ? (it.tema_rg ? 'Tema ' + it.tema_rg : 'Sim') : '';
@@ -925,10 +951,15 @@
       ['Informativo', numeroEdicao(it.edicao)],
       [stf ? 'Órgão julgador' : 'Seção do informativo', titulo(it.secao || '')],
       ['Órgão julgador', orgao],
-      ['Relator', d.relator],
+      ['Relator', todo.relator || d.relator],
+      ['Redator do acórdão', todo.redator],
       ['Julgamento', dataBR(it.data_julgamento) || d.julgamento],
       ['Repercussão geral', rg]
     ].filter(([, v]) => v);
+    const obs = Array.isArray(todo.obs) ? todo.obs.filter(Boolean).join('\n') : '';
+    const resumoIA = it.resumo_ia || todo.resumo_ia;
+    const teor = !dt ? '<p class="dp-texto dp-falha">O inteiro teor não pôde ser carregado agora. Consulte no link da fonte.</p>'
+      : (todo.inteiro_teor ? `<p class="dp-teor quebras">${html(todo.inteiro_teor)}</p>` : '');
     const materia = Array.isArray(it.materia) && it.materia.length ? it.materia.join(' · ') : '';
     const ramos = it.ramos && it.ramos.length ? it.ramos.map(r => `<span class="dp-badge">${html(titulo(r))}</span>`).join('') : '<span class="dp-badge">Sem ramo informado</span>';
     const secao = (rotulo, corpo) => corpo ? `<h3>${rotulo}</h3>${corpo}` : '';
@@ -941,6 +972,9 @@
       ${secao('Matéria', materia ? `<p class="dp-texto">${html(materia)}</p>` : '')}
       ${secao('Legislação', it.legislacao ? `<p class="dp-texto quebras">${html(it.legislacao)}</p>` : '')}
       ${secao('Processo', it.processo ? `<p class="dp-texto">${html(it.processo)}</p>` : '')}
+      ${secao('Observações', obs ? `<p class="dp-texto quebras">${html(obs)}</p>` : '')}
+      ${secao('Resumo gerado por IA', resumoIA ? `<p class="dp-texto">${html(resumoIA)}</p>` : '')}
+      ${secao(stf ? 'Notícia completa do informativo' : 'Informações do inteiro teor', teor)}
       ${it.link ? `<p class="dp-link">Fonte: <a href="${html(it.link)}">${html(it.link)}</a></p>` : ''}
     </article>`;
   }
@@ -961,15 +995,24 @@
       <p class="dp-aviso">Material de estudo montado a partir dos informativos do STJ e do STF. Confira o texto na fonte oficial antes de citar.</p>`;
   }
 
-  function baixarPdf() {
+  let preparando = false;
+  async function baixarPdf() {
     const itens = marcados();
-    if (!itens.length) return;
-    $('doc-print').innerHTML = htmlDocumento(itens);
-    const tituloAntes = document.title;
-    document.title = 'julgados-' + new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });   // vira o nome sugerido do arquivo
-    const restaurar = () => { document.title = tituloAntes; window.removeEventListener('afterprint', restaurar); };
-    window.addEventListener('afterprint', restaurar);
-    window.print();
+    if (!itens.length || preparando) return;
+    preparando = true;
+    docBaixar.disabled = true;
+    try {
+      await carregarDetalhes(itens, (feitos, total) => { docBaixar.textContent = `Preparando… ${feitos}/${total}`; });
+      $('doc-print').innerHTML = htmlDocumento(itens);
+      const tituloAntes = document.title;
+      document.title = 'julgados-' + new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });   // vira o nome sugerido do arquivo
+      const restaurar = () => { document.title = tituloAntes; window.removeEventListener('afterprint', restaurar); };
+      window.addEventListener('afterprint', restaurar);
+      window.print();
+    } finally {
+      preparando = false;
+      contarMarcados();
+    }
   }
 
   $('btn-doc').addEventListener('click', abrirDocumento);
