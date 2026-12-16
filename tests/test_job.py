@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))
-from job import BRT, ESPERA_PARCIAL, proxima_publicacao, ESPERA_SEM_NOVIDADE, TRAVA_RODANDO, executar_job, ler_job  # noqa: E402
+from job import ESPERA_ENTRE_VERIFICACOES, ESPERA_PARCIAL, TRAVA_RODANDO, executar_job, ler_job  # noqa: E402
 from test_atualizar import ContainerFalso  # noqa: E402
 
 T0 = datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc)
@@ -33,29 +33,25 @@ def rodar_quebrado(container, progresso=None):
     raise RuntimeError("falhou de propósito")
 
 
-def test_com_novidade_trava_ate_a_proxima_terca():
-    assert T0.weekday() == 5                                     # 24/10/2026 é sábado
-
+def test_com_novidade_espera_1_hora_como_qualquer_outro_resultado():
     c = ContainerFalso()
     j = executar_job(c, rodar=rodar_ok, relogio=lambda: T0)
     assert j["estado"] == "ok" and j["resultado"]["julgados_novos"] == 17
-    assert datetime.fromisoformat(j["proxima_verificacao_em"]) == datetime(2026, 10, 27, 0, 0, tzinfo=BRT)
+    assert datetime.fromisoformat(j["proxima_verificacao_em"]) == T0 + ESPERA_ENTRE_VERIFICACOES
     assert ler_job(c)["estado"] == "ok"
 
 
-def test_proxima_publicacao_em_cada_dia_da_semana():
-    esperado = {0: "2026-10-27", 1: "2026-11-03", 2: "2026-11-03", 3: "2026-11-03", 4: "2026-11-03",
-                5: "2026-11-03", 6: "2026-11-03"}
-    segunda = datetime(2026, 10, 26, 15, 0, tzinfo=BRT)         # segunda-feira
-    for i in range(7):
-        dia = segunda + timedelta(days=i)
-        assert proxima_publicacao(dia).date().isoformat() == esperado[i], (i, proxima_publicacao(dia))
-    assert proxima_publicacao(datetime(2026, 10, 27, 23, 30, tzinfo=timezone.utc)).date().isoformat() == "2026-11-03"
+def test_resultado_guarda_os_vetores():
+    def rodar(container, progresso=None):
+        return {"estado": "ok", "mensagem": "", "edicoes_novas": ["0900"], "julgados_novos": 3, "a_revisar": {},
+                "vetores": {"gerados": 3, "pendentes": 0}}
+    j = executar_job(ContainerFalso(), rodar=rodar, relogio=lambda: T0)
+    assert j["resultado"]["vetores"] == {"gerados": 3, "pendentes": 0}
 
 
 def test_sem_novidade_espera_1_hora():
     j = executar_job(ContainerFalso(), rodar=rodar_sem_novidade, relogio=lambda: T0)
-    assert datetime.fromisoformat(j["proxima_verificacao_em"]) == T0 + ESPERA_SEM_NOVIDADE
+    assert datetime.fromisoformat(j["proxima_verificacao_em"]) == T0 + ESPERA_ENTRE_VERIFICACOES
 
 
 def test_parcial_libera_o_botao_na_hora():

@@ -2,3 +2,4 @@ pandas
 opnpyxl
 pdfpumbler
 requests
+openpyxl

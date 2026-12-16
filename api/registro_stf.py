@@ -151,7 +151,7 @@ def montar_docs(linhas):
             "tipo": TIPO_INFORMATIVO_STF,
             "processo_principal": principal,
             "processo": descrever_processo(principal, linha, iso),
-            "secao": texto(linha.get("Órgão Julgador")),
+            "secao": texto(linha.get("Órgão Julgador")).upper(),      # maiúsculas como no STJ ("PRIMEIRA TURMA"): um filtro só para os dois
             "ramos": [r.upper() for r in lista(linha.get("Ramo Direito"))],
             "tema": tema,
             "destaque": destaque,

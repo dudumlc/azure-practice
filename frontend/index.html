@@ -394,8 +394,7 @@
           <div><dt>Edições do STJ</dt><dd id="m-edicoes">...</dd></div>
           <div><dt>Informativos do STF</dt><dd id="m-stf">...</dd></div>
           <div><dt>Fonte dos dados</dt><dd id="m-fonte">...</dd></div>
-          <div><dt>IA</dt><dd id="m-ia">...</dd></div>
-          <div><dt>Versão do app</dt><dd>0.4, busca por filtros, busca por descrição e verificação de edições novas</dd></div>
+          <div><dt>Versão do app</dt><dd>0.4</dd></div>
         </dl>
 
         <h2>Como funciona</h2>
@@ -409,7 +408,7 @@
         <div class="update">
           <div>
             <strong>Verificar novos julgados</strong>
-            <p>Confere a fonte e adiciona o que ainda não está na base.</p>
+            <p>Confere o STJ e o STF, adiciona o que ainda não está na base e prepara a busca por descrição para os julgados novos.</p>
           </div>
           <button class="btn" id="btn-update" type="button">Verificar agora</button>
         </div>
@@ -778,10 +777,9 @@
       $('m-total').textContent = `${m.total_julgados.toLocaleString('pt-BR')} julgados`;
       $('m-edicoes').textContent = `${m.total_edicoes} (até o Informativo ${m.ultima_edicao})`;
       $('m-fonte').textContent = stf ? `${m.fonte}; ${stf.fonte}` : m.fonte;
-      $('m-ia').textContent = m.modelos ? [].concat(m.modelos).join(', ') : 'Gemini (vetores da busca por descrição)';
       $('foot-data').textContent = 'Base atualizada em ' + soData(m.atualizado_em);
     } catch (e) {
-      ['m-atualizado', 'm-verificado', 'm-total', 'm-edicoes', 'm-fonte', 'm-ia'].forEach(id => $(id).textContent = 'Indisponível no momento');
+      ['m-atualizado', 'm-verificado', 'm-total', 'm-edicoes', 'm-fonte'].forEach(id => $(id).textContent = 'Indisponível no momento');
     }
   }
 
@@ -817,7 +815,7 @@
       case 'ok': return (s.mensagem || 'Base atualizada.') + fim + aviso;
       case 'sem_novidade': return (s.mensagem || 'Nenhuma edição nova.') + fim;
       case 'parcial': return (s.mensagem || 'O tempo acabou no meio da verificação. Aperte o botão de novo para continuar.') + fim;
-      case 'bloqueio': return (s.mensagem || 'O site do STJ recusou o pedido.') + fim;
+      case 'bloqueio': return (s.mensagem || 'Um dos sites recusou o pedido.') + fim;
       default: return (s.mensagem || 'A verificação não terminou.') + fim;
     }
   }
