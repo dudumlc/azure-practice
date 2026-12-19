@@ -6,3 +6,7 @@ azure-functions
 azure-cosmos
 pdfplumber
 requests
+openpyxl
+# pdfplumber -> pdfminer.six -> cryptography. A partir da 44.0.1 a biblioteca vem compilada para um Linux mais novo
+# (GLIBC 2.34) do que o do Azure Functions; sem esta linha o botão "Verificar agora" quebra ao importar o pdfplumber.
+cryptography==44.0.0
