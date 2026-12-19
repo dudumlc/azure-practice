@@ -131,7 +131,10 @@ def test_falha_ao_executar_nao_prende_o_botao():
         assert False
     except RuntimeError:
         pass
-    assert c.read_item("job", "_meta")["estado"] == "erro"
+    job = c.read_item("job", "_meta")
+    assert job["estado"] == "erro"
+    assert "RuntimeError: Cosmos fora do ar" in job["detalhe_tecnico"]           # o erro técnico fica guardado para diagnóstico
+    assert "detalhe_tecnico" not in estado_da_verificacao(c, T0)                 # ...e não vai para a tela
     assert solicitar_verificacao(c, Executor(c), T0 + timedelta(seconds=1))[0] == 200
 
 

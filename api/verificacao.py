@@ -7,6 +7,7 @@ Regras do botão "Verificar agora" (sem dependência de Azure Functions, para po
 O documento "job" (id "job", partição "_meta") é o mesmo que job.executar_job() atualiza.
 A espera entre verificações vem de job["proxima_verificacao_em"], calculada por ele ao terminar.
 """
+import traceback
 from datetime import datetime, timedelta, timezone
 
 from azure.core import MatchConditions
@@ -95,10 +96,12 @@ def solicitar_verificacao(container, executar, momento=None):
     try:
         final = executar() or ler_job(container)
     except Exception:
-        # não conseguiu rodar: não deixa o job preso e libera o botão de novo
+        # não conseguiu rodar: não deixa o job preso e libera o botão de novo.
+        # O erro técnico fica só no documento (não está em CAMPOS_PUBLICOS): vê-se no Data Explorer do Cosmos.
         fim = momento_dado or agora()
         container.upsert_item({**novo, "estado": "erro", "etapa": "", "finalizado_em": iso(fim),
                                "mensagem": "A verificação não terminou. Tente de novo.",
+                               "detalhe_tecnico": traceback.format_exc()[-1500:],
                                "proxima_verificacao_em": iso(fim)})
         raise
     return 200, _publico(final, momento_dado or agora())
