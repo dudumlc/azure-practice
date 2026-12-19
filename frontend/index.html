@@ -182,9 +182,9 @@
     }
     .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
     .composer textarea {
-      display: block; width: 100%; min-height: 96px; resize: none;
+      display: block; width: 100%; min-height: 66px; resize: none;
       border: 0; outline: 0; background: none;
-      padding: 16px 18px 6px; font-size: 16px; line-height: 1.55;
+      padding: 13px 18px 4px; font-size: 16px; line-height: 1.5;
     }
     .composer textarea::placeholder { color: #8a979c; }
     .composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 10px 10px 18px; }
@@ -277,11 +277,24 @@
     .sel-chips:empty { display: none; }
     .chip .x { margin-left: 6px; color: var(--muted); }
 
-    /* ---------- Documento de julgados: seleção na tela ---------- */
+    /* ---------- Botão "Criar documento de julgados" ---------- */
     .bar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 20px 0 12px; }
     .bar-row .results-bar { margin: 0; }
-    .doc { max-width: 780px; width: 100%; }
-    .doc-voltar { padding: 0; margin-bottom: 14px; }
+    .btn-doc {
+      display: inline-flex; align-items: center; gap: 9px; padding: 9px 17px 9px 13px; cursor: pointer;
+      border: 1px solid var(--accent); border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent-ink); font-size: 14px; font-weight: 600;
+      transition: background .15s, color .15s, box-shadow .15s;
+    }
+    .btn-doc[hidden] { display: none; }
+    .btn-doc svg { flex-shrink: 0; }
+    .btn-doc:hover { background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(11, 122, 134, .28); }
+    .btn-doc:active { transform: translateY(1px); }
+
+    /* ---------- Documento de julgados: seleção na tela ---------- */
+    .doc { width: 100%; }
+    .doc-voltar { padding: 0; margin-bottom: 14px; align-self: flex-start; }
+    .doc-col { min-width: 0; }
     .doc-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 22px 0 10px; font-weight: 500; }
     .doc-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
     .doc-list li + li { border-top: 1px solid var(--line); }
@@ -295,15 +308,77 @@
     }
     .doc-foot {
       position: sticky; bottom: 0; margin-top: 16px; padding: 14px 0;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
       background: var(--paper); border-top: 1px solid var(--line);
     }
-    .doc-foot .dica { font-size: 13px; color: var(--muted); }
-    .doc-foot .btn { margin-left: auto; }
+    .doc-foot .dica { font-size: 13px; color: var(--muted); margin-right: auto; }
+    .doc-foot .ver-previa, .previa-fechar { display: none; }
     @media (min-width: 901px) { #tela-doc.screen.scroll { padding-bottom: 0; } }   /* sem folga embaixo: o rodapé fixo gruda na borda */
 
-    /* ---------- Documento de julgados: PDF (impressão do navegador) ---------- */
+    /* ---------- Documento de julgados: prévia ---------- */
+    .doc-previa { display: none; flex-direction: column; min-height: 0; background: #e4e9ea; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+    .previa-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 14px; }
+    .previa-status { margin-left: 4px; color: var(--muted); font-size: 13px; }
+    .previa-rolagem { flex: 1; min-height: 0; overflow: auto; padding: 18px; }
+    .folha { max-width: 780px; margin: 0 auto; padding: 28px 32px; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgba(15, 28, 32, .15), 0 8px 24px rgba(15, 28, 32, .08); }
+    .folha { overflow-x: auto; }
+    @media (max-width: 600px) {
+      .previa-rolagem { padding: 10px; }
+      .folha { padding: 20px 14px; }
+      .folha .dp-quadro { font-size: 8.5pt; }
+      .folha .dp-quadro th, .folha .dp-quadro td { padding: 3pt 3pt; }
+    }
+    .previa-vazia { margin: 0; padding: 40px 8px; text-align: center; color: var(--muted); font-size: 14px; }
+    @media (min-width: 1181px) {                 /* tela larga: lista à esquerda, prévia à direita, cada uma rola sozinha */
+      #tela-doc.screen.scroll { overflow: hidden; padding-bottom: 24px; }
+      .doc { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .doc-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 38%) minmax(0, 1fr); gap: 28px; }
+      .doc-col { display: flex; flex-direction: column; min-height: 0; }
+      .doc-bar { margin-top: 6px; }
+      .doc-list { flex: 0 1 auto; min-height: 0; overflow: auto; }
+      .doc-foot { position: static; margin-top: 14px; }
+      .doc-previa { display: flex; }
+    }
+    @media (max-width: 1180px) {                 /* tela estreita: a prévia abre por cima, em tela cheia */
+      .doc-col { max-width: 780px; }
+      .doc-foot .ver-previa { display: inline-block; }
+      .doc-previa.aberta { display: flex; position: fixed; inset: 0; z-index: 60; border: 0; border-radius: 0; }
+      .doc-previa.aberta .previa-fechar { display: inline; }
+    }
+
+    /* ---------- Documento de julgados: conteúdo do PDF (prévia na tela e impressão) ---------- */
     #doc-print { display: none; }
+    .dp { color: #000; font-family: var(--sans); font-size: 10.5pt; line-height: 1.45; }
+    .dp * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .dp p { orphans: 3; widows: 3; }
+    .dp-cab { border-bottom: 2pt solid var(--ink); padding-bottom: 8pt; margin-bottom: 12pt; }
+    .dp-cab h1 { font-size: 20pt; line-height: 1.2; font-weight: 600; margin: 0 0 4pt; }
+    .dp-busca { font-family: var(--serif); font-style: italic; font-size: 12pt; margin: 4pt 0; }
+    .dp-meta { color: var(--muted); font-size: 9.5pt; margin: 0; }
+    .dp-quadro { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin: 0 0 6pt; }
+    .dp-quadro th { text-align: left; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 3pt 6pt; border-bottom: 1pt solid var(--ink); }
+    .dp-quadro td { padding: 3pt 6pt; border-bottom: .5pt solid #c9d1d3; vertical-align: top; }
+    .dp-quadro tr { break-inside: avoid; }
+    .dp-item { border-top: .75pt solid #8a979c; padding-top: 9pt; margin-top: 12pt; }
+    .dp-quadro + .dp-item { margin-top: 14pt; }
+    .dp-topo, .dp-item h2, .dp-fatos, .dp-item h3 { break-after: avoid; page-break-after: avoid; }
+    .dp-topo { display: flex; align-items: center; gap: 4pt; flex-wrap: wrap; }
+    .dp-n { font-family: var(--serif); font-size: 14pt; font-weight: 600; color: var(--accent); margin-right: 4pt; }
+    .dp-badge { display: inline-block; border-radius: 3pt; padding: 1pt 5pt; font-size: 8.5pt; font-weight: 600; background: var(--accent-soft); color: var(--accent-ink); }
+    .dp-badge.trib { background: var(--side); color: #fff; }
+    .dp-item h2 { font-size: 12.5pt; line-height: 1.3; font-weight: 600; margin: 5pt 0 3pt; }
+    .dp-fatos { display: flex; flex-wrap: wrap; gap: 1pt 14pt; margin: 0; font-size: 9.5pt; color: var(--muted); }
+    .dp-fatos b { font-weight: 600; color: var(--ink); }
+    .dp-item h3 { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; margin: 8pt 0 2pt; }
+    .dp-tese { font-family: var(--serif); font-size: 11.5pt; line-height: 1.5; margin: 0; padding-left: 8pt; border-left: 2.5pt solid var(--accent); }
+    .dp-texto { margin: 0; font-size: 10pt; }
+    .dp-teor { margin: 0; font-family: var(--serif); font-size: 10pt; line-height: 1.5; }
+    .dp-falha { color: #9a2b2b; font-style: italic; }
+    .dp-carregando { color: var(--muted); font-style: italic; }
+    .dp-item .quebras { white-space: pre-line; }
+    .dp-link { margin: 6pt 0 0; font-size: 8.5pt; color: var(--muted); word-break: break-all; }
+    .dp-link a { color: inherit; text-decoration: none; }
+    .dp-aviso { margin-top: 16pt; padding-top: 6pt; border-top: .5pt solid #8a979c; font-size: 8.5pt; color: var(--muted); }
     @page {
       size: A4; margin: 16mm 15mm 18mm;
       @bottom-center { content: "Página " counter(page) " de " counter(pages); font: 9pt "Instrument Sans", Arial, sans-serif; color: #5a6a70; }
@@ -311,36 +386,7 @@
     @media print {
       html, body { height: auto; background: #fff; }
       .app { display: none !important; }
-      #doc-print { display: block; color: #000; font-family: var(--sans); font-size: 10.5pt; line-height: 1.45; }
-      #doc-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .dp-cab { border-bottom: 2pt solid var(--ink); padding-bottom: 8pt; margin-bottom: 12pt; }
-      .dp-cab h1 { font-size: 20pt; line-height: 1.2; font-weight: 600; margin: 0 0 4pt; }
-      .dp-busca { font-family: var(--serif); font-style: italic; font-size: 12pt; margin: 4pt 0; }
-      .dp-meta { color: var(--muted); font-size: 9.5pt; margin: 0; }
-      .dp-quadro { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin: 0 0 6pt; }
-      .dp-quadro th { text-align: left; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 3pt 6pt; border-bottom: 1pt solid var(--ink); }
-      .dp-quadro td { padding: 3pt 6pt; border-bottom: .5pt solid #c9d1d3; vertical-align: top; }
-      .dp-quadro tr { break-inside: avoid; }
-      .dp-item { border-top: .75pt solid #8a979c; padding-top: 9pt; margin-top: 12pt; }
-      .dp-topo, .dp-item h2, .dp-fatos, .dp-item h3 { break-after: avoid; page-break-after: avoid; }
-      #doc-print p { orphans: 3; widows: 3; }
-      .dp-teor { margin: 0; font-family: var(--serif); font-size: 10pt; line-height: 1.5; }
-      .dp-falha { color: #9a2b2b; font-style: italic; }
-      .dp-quadro + .dp-item { margin-top: 14pt; }
-      .dp-topo { display: flex; align-items: center; gap: 4pt; flex-wrap: wrap; }
-      .dp-n { font-family: var(--serif); font-size: 14pt; font-weight: 600; color: var(--accent); margin-right: 4pt; }
-      .dp-badge { display: inline-block; border-radius: 3pt; padding: 1pt 5pt; font-size: 8.5pt; font-weight: 600; background: var(--accent-soft); color: var(--accent-ink); }
-      .dp-badge.trib { background: var(--side); color: #fff; }
-      .dp-item h2 { font-size: 12.5pt; line-height: 1.3; font-weight: 600; margin: 5pt 0 3pt; }
-      .dp-fatos { display: flex; flex-wrap: wrap; gap: 1pt 14pt; margin: 0; font-size: 9.5pt; color: var(--muted); }
-      .dp-fatos b { font-weight: 600; color: var(--ink); }
-      .dp-item h3 { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; margin: 8pt 0 2pt; }
-      .dp-tese { font-family: var(--serif); font-size: 11.5pt; line-height: 1.5; margin: 0; padding-left: 8pt; border-left: 2.5pt solid var(--accent); }
-      .dp-texto { margin: 0; font-size: 10pt; }
-      .dp-item .quebras { white-space: pre-line; }
-      .dp-link { margin: 6pt 0 0; font-size: 8.5pt; color: var(--muted); word-break: break-all; }
-      .dp-link a { color: inherit; text-decoration: none; }
-      .dp-aviso { margin-top: 16pt; padding-top: 6pt; border-top: .5pt solid #8a979c; font-size: 8.5pt; color: var(--muted); }
+      #doc-print { display: block; }
     }
 
     /* ---------- Responsivo ---------- */
@@ -434,13 +480,16 @@
       </header>
 
       <form class="composer" id="form2">
-        <textarea id="q2" rows="3" maxlength="500" aria-label="Descrição do que você procura" placeholder="Exemplo: o Fisco pode rever o valor declarado das quotas de uma empresa quando ela recebe imóveis em herança?"></textarea>
+        <textarea id="q2" rows="2" maxlength="500" aria-label="Descrição do que você procura" placeholder="Exemplo: o Fisco pode rever o valor declarado das quotas de uma empresa quando ela recebe imóveis em herança?"></textarea>
         <div class="composer-foot"><span class="dica">Enter busca · Shift+Enter pula a linha</span><button class="btn" type="submit" id="btn-busca2">Buscar julgados</button></div>
       </form>
 
       <div class="bar-row">
         <div class="results-bar" id="bar2" aria-live="polite">Descreva o que procura e aperte “Buscar julgados”.</div>
-        <button class="btn ghost" type="button" id="btn-doc" hidden>Criar documento de julgados</button>
+        <button class="btn-doc" type="button" id="btn-doc" hidden title="Escolha julgados desta busca e monte um PDF para estudar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
+          <span>Criar documento de julgados</span>
+        </button>
       </div>
 
       <div class="split" id="split2">
@@ -457,14 +506,26 @@
           <h1>Documento de julgados</h1>
           <p>Marque os julgados que entram no PDF. Eles saem na mesma ordem da busca.</p>
         </header>
-        <div class="doc-bar">
-          <span id="doc-contagem" aria-live="polite"></span>
-          <span><button class="link" type="button" data-acao="todos">Marcar todos</button><button class="link" type="button" data-acao="nenhum">Desmarcar todos</button></span>
-        </div>
-        <ul class="doc-list" id="doc-lista"></ul>
-        <div class="doc-foot">
-          <span class="dica">Na janela que abrir, escolha “Salvar como PDF”.</span>
-          <button class="btn" type="button" id="doc-baixar">Baixar PDF</button>
+        <div class="doc-layout">
+          <div class="doc-col">
+            <div class="doc-bar">
+              <span id="doc-contagem" aria-live="polite"></span>
+              <span><button class="link" type="button" data-acao="todos">Marcar todos</button><button class="link" type="button" data-acao="nenhum">Desmarcar todos</button></span>
+            </div>
+            <ul class="doc-list" id="doc-lista"></ul>
+            <div class="doc-foot">
+              <span class="dica">Na janela que abrir, escolha “Salvar como PDF”.</span>
+              <button class="btn ghost ver-previa" type="button" id="doc-ver-previa">Ver prévia</button>
+              <button class="btn" type="button" id="doc-baixar">Baixar PDF</button>
+            </div>
+          </div>
+          <aside class="doc-previa" id="doc-previa" aria-label="Prévia do documento">
+            <div class="previa-topo">
+              <span><strong>Prévia do documento</strong> <span class="previa-status" id="previa-status"></span></span>
+              <button class="link previa-fechar" type="button" id="previa-fechar">Fechar</button>
+            </div>
+            <div class="previa-rolagem" id="previa-rolagem"><div class="dp folha" id="doc-folha"></div></div>
+          </aside>
         </div>
       </div>
     </section>
@@ -510,7 +571,7 @@
 </div>
 
 <!-- Conteúdo do PDF: montado na hora de baixar; só aparece na impressão -->
-<div id="doc-print" aria-hidden="true"></div>
+<div id="doc-print" class="dp" aria-hidden="true"></div>
 
 <script>
   const API = '/api';
@@ -901,6 +962,23 @@
     docContagem.textContent = `${n} de ${S2.itens.length} selecionado${n === 1 ? '' : 's'}`;
     docBaixar.disabled = !n;
     docBaixar.textContent = n ? `Baixar PDF (${n})` : 'Baixar PDF';
+    agendarPrevia();
+  }
+
+  /* Prévia: o mesmo conteúdo do PDF, refeito a cada marcação e a cada texto completo que chega */
+  const docFolha = $('doc-folha');
+  let previaTimer = null;
+  function agendarPrevia() { clearTimeout(previaTimer); previaTimer = setTimeout(montarPrevia, 80); }
+
+  function montarPrevia() {
+    const itens = marcados(), rolagem = $('previa-rolagem'), posicao = rolagem.scrollTop;
+    docFolha.innerHTML = itens.length ? htmlDocumento(itens) : '<p class="previa-vazia">Marque ao menos um julgado para ver a prévia.</p>';
+    rolagem.scrollTop = posicao;
+    const carregando = itens.filter(it => !detalhes.has(chaveDe(it)) && !falhas.has(chaveDe(it))).length;
+    const falharam = itens.filter(it => falhas.has(chaveDe(it))).length;
+    $('previa-status').textContent = !itens.length ? ''
+      : carregando ? `· carregando os textos completos (${itens.length - carregando - falharam}/${itens.length})…`
+      : falharam ? `· ${falharam} sem inteiro teor` : '· textos completos carregados';
   }
 
   function abrirDocumento() {
@@ -916,34 +994,53 @@
           <span class="item-proc">${html(linha)}</span>
         </span></label></li>`;
     }).join('');
+    $('doc-previa').classList.remove('aberta');
     contarMarcados();
     mostrarTela('tela-doc');
+    carregarDetalhes(S2.itens, () => {});          // em segundo plano: a prévia se completa à medida que os textos chegam
   }
 
-  /* Documento completo de cada julgado (inteiro teor, observações, redator…): a lista da busca não traz esses campos */
-  const detalhes = new Map();
+  /* Documento completo de cada julgado (inteiro teor, observações, redator…): a lista da busca não traz esses campos.
+     A prévia e o PDF usam os mesmos textos; cada julgado é buscado uma vez só, mesmo que os dois peçam ao mesmo tempo. */
+  const detalhes = new Map(), falhas = new Set(), promessas = new Map();
   const chaveDe = it => it.edicao + '/' + it.id;
   const buscarDetalhe = it => chamar('/julgados/' + encodeURIComponent(it.edicao) + '/' + encodeURIComponent(it.id));
+  const telaDocAberta = () => $('tela-doc').classList.contains('active');
+
+  function obterDetalhe(it) {
+    const k = chaveDe(it);
+    if (detalhes.has(k)) return Promise.resolve(detalhes.get(k));
+    if (!promessas.has(k)) {
+      falhas.delete(k);
+      promessas.set(k, (async () => {
+        try {
+          for (let tentativa = 0; tentativa < 2; tentativa++) {
+            try { const d = await buscarDetalhe(it); detalhes.set(k, d); return d; } catch (e) { /* tenta mais uma vez */ }
+          }
+          falhas.add(k);                     // o PDF e a prévia avisam que este não carregou
+          return null;
+        } finally {
+          promessas.delete(k);
+          if (telaDocAberta()) agendarPrevia();
+        }
+      })());
+    }
+    return promessas.get(k);
+  }
 
   async function carregarDetalhes(itens, progresso) {
     const fila = itens.filter(it => !detalhes.has(chaveDe(it)));
     const total = fila.length;
     let feitos = 0;
     const trabalhar = async () => {
-      while (fila.length) {
-        const it = fila.shift();
-        for (let tentativa = 0; tentativa < 2 && !detalhes.has(chaveDe(it)); tentativa++) {
-          try { detalhes.set(chaveDe(it), await buscarDetalhe(it)); } catch (e) { /* tenta mais uma vez; se falhar, o PDF avisa */ }
-        }
-        progresso(++feitos, total);
-      }
+      while (fila.length) { await obterDetalhe(fila.shift()); progresso(++feitos, total); }
     };
     await Promise.all(Array.from({ length: Math.min(5, total) }, trabalhar));
   }
 
   /* Um julgado do PDF: todos os dados do julgado */
   function blocoDocumento(it, k) {
-    const dt = detalhes.get(chaveDe(it)), todo = dt || {};
+    const chave = chaveDe(it), dt = detalhes.get(chave), todo = dt || {};
     const d = dadosProcesso(it.processo), stf = it.tipo === 'informativo-stf';
     const orgao = titulo(d.orgao) === titulo(it.secao || '') ? '' : d.orgao;
     const rg = it.repercussao_geral ? (it.tema_rg ? 'Tema ' + it.tema_rg : 'Sim') : '';
@@ -958,8 +1055,9 @@
     ].filter(([, v]) => v);
     const obs = Array.isArray(todo.obs) ? todo.obs.filter(Boolean).join('\n') : '';
     const resumoIA = it.resumo_ia || todo.resumo_ia;
-    const teor = !dt ? '<p class="dp-texto dp-falha">O inteiro teor não pôde ser carregado agora. Consulte no link da fonte.</p>'
-      : (todo.inteiro_teor ? `<p class="dp-teor quebras">${html(todo.inteiro_teor)}</p>` : '');
+    const teor = dt ? (todo.inteiro_teor ? `<p class="dp-teor quebras">${html(todo.inteiro_teor)}</p>` : '')
+      : falhas.has(chave) ? '<p class="dp-texto dp-falha">O inteiro teor não pôde ser carregado agora. Consulte no link da fonte.</p>'
+      : '<p class="dp-texto dp-carregando">Carregando o inteiro teor…</p>';
     const materia = Array.isArray(it.materia) && it.materia.length ? it.materia.join(' · ') : '';
     const ramos = it.ramos && it.ramos.length ? it.ramos.map(r => `<span class="dp-badge">${html(titulo(r))}</span>`).join('') : '<span class="dp-badge">Sem ramo informado</span>';
     const secao = (rotulo, corpo) => corpo ? `<h3>${rotulo}</h3>${corpo}` : '';
@@ -1019,6 +1117,9 @@
   $('doc-voltar').addEventListener('click', () => mostrarTela('tela2'));
   docLista.addEventListener('change', contarMarcados);
   docBaixar.addEventListener('click', baixarPdf);
+  $('doc-ver-previa').addEventListener('click', () => $('doc-previa').classList.add('aberta'));
+  $('previa-fechar').addEventListener('click', () => $('doc-previa').classList.remove('aberta'));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('doc-previa').classList.remove('aberta'); });
   document.querySelector('.doc-bar').addEventListener('click', e => {
     const acao = e.target.closest('[data-acao]')?.dataset.acao;
     if (!acao) return;
